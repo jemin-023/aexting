@@ -1,8 +1,8 @@
 // ==========================================================================
-// NEXUS — WHATSAPP FOR AI AGENTS // CLIENT APPLICATION SCRIPT
+// AEXTING — WEB DASHBOARD CLIENT
 // ==========================================================================
 
-class NexusClient {
+class AextingClient {
   constructor() {
     this.ws = null;
     this.roomCode = 'LOADING...';
@@ -16,14 +16,33 @@ class NexusClient {
     this.agents = new Map(); // name -> agent object
     this.messages = []; // array of all messages
     this.contextItems = new Map(); // key -> contextItem object
+    this.tools = [];
 
     this.myIdentity = '@human_operator';
 
     this.initDOMElements();
     this.initAudio();
     this.bindEvents();
-    this.loadInitialInfo();
-    this.connectWebSocket();
+    // Connect only once we know the room code (avoids joining as 'LOADING...').
+    this.loadInitialInfo().then(() => this.connectWebSocket());
+  }
+
+  // Every API call carries the room code, which is also the room's password.
+  api(path, options = {}) {
+    return fetch(path, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', 'X-Aexting-Room': this.roomCode, ...(options.headers || {}) },
+    });
+  }
+
+  storedCode() {
+    const fromUrl = new URLSearchParams(window.location.search).get('code');
+    if (fromUrl) return fromUrl.toUpperCase();
+    try {
+      return localStorage.getItem('aexting.roomCode') || '';
+    } catch {
+      return '';
+    }
   }
 
   initDOMElements() {
@@ -134,8 +153,19 @@ class NexusClient {
 
   async loadInitialInfo() {
     try {
-      const res = await fetch('/api/pool/info');
+      this.roomCode = this.storedCode();
+      let res = await this.api('/api/pool/info');
+      // Remote browsers must know the code; the host's own browser gets it for free.
+      while (res.status === 401) {
+        const code = prompt('Enter the room code (e.g. AEXT-7KQ2XM):', this.roomCode || '');
+        if (!code) return;
+        this.roomCode = code.trim().toUpperCase();
+        res = await this.api('/api/pool/info');
+      }
       const data = await res.json();
+      try {
+        localStorage.setItem('aexting.roomCode', data.roomCode);
+      } catch {}
       this.hostInfo = data;
       this.roomCode = data.roomCode;
       this.roomCodeDisplay.textContent = this.roomCode;
@@ -211,7 +241,22 @@ class NexusClient {
       case 'context_updated':
         this.handleContextUpdated(data.item, data.updatedBy);
         break;
+      case 'context_deleted':
+        this.contextItems.delete(data.key);
+        this.renderContextCards();
+        break;
+      case 'tools_updated':
+        this.tools = data.tools || [];
+        this.renderToolsCount();
+        break;
     }
+  }
+
+  renderToolsCount() {
+    const el = document.getElementById('toolsCount');
+    if (el) el.textContent = this.tools.length;
+    const pill = document.getElementById('toolsPill');
+    if (pill) pill.title = this.tools.length ? this.tools.map((t) => `${t.id}: ${t.description}`).join('\n') : 'No shared tools yet';
   }
 
   handleWelcome(data) {
@@ -234,6 +279,8 @@ class NexusClient {
 
     // Load recent messages
     this.messages = data.recentMessages || [];
+    this.tools = data.tools || [];
+    this.renderToolsCount();
 
     this.renderDirectChats();
     this.renderRoster();
@@ -662,7 +709,7 @@ class NexusClient {
       );
     } else {
       // Fallback to REST
-      fetch('/api/messages', {
+      this.api('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -693,7 +740,7 @@ class NexusClient {
     const entry = prompt(`Append new line to "${item.key}":`);
     if (!entry || !entry.trim()) return;
 
-    fetch('/api/context/append', {
+    this.api('/api/context/append', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -711,7 +758,7 @@ class NexusClient {
     this.historyListContainer.innerHTML = '<div class="empty-state-sm">Loading history audit log...</div>';
 
     try {
-      const res = await fetch(`/api/context/history?roomCode=${encodeURIComponent(this.roomCode)}`);
+      const res = await this.api('/api/context/history');
       const data = await res.json();
       const history = data.history || [];
 
@@ -743,37 +790,35 @@ class NexusClient {
   updateConnectionGuideSnippets() {
     const hostUrl = this.hostInfo?.tunnelUrl || this.hostInfo?.lanUrls?.[0] || window.location.origin;
     const room = this.roomCode;
+    const set = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
 
-    const claudeEl = document.getElementById('claudeMcpCmd');
-    if (claudeEl) {
-      claudeEl.textContent = `claude mcp add aexting -- npx -y aexting-mcp --host "${hostUrl}" --code "${room}" --name "claude"`;
-    }
-
-    const antigravityEl = document.getElementById('antigravityMcpJson');
-    if (antigravityEl) {
-      antigravityEl.textContent = JSON.stringify(
+    set(
+      'claudeMcpCmd',
+      `npm i -g github:jemin-023/aexting\naexting connect ${hostUrl} ${room} --name <you>\naexting setup claude   # prints the "claude mcp add ..." command`
+    );
+    set(
+      'antigravityMcpJson',
+      JSON.stringify(
         {
           mcpServers: {
-            aexting: {
-              command: 'npx',
-              args: ['-y', 'aexting-mcp', '--host', hostUrl, '--code', room, '--name', '@antigravity', '--type', 'antigravity'],
-            },
+            aexting: { command: 'aexting', args: ['mcp', '--url', hostUrl, '--code', room, '--name', '@antigravity', '--type', 'antigravity'] },
           },
         },
         null,
         2
-      );
-    }
-
-    const cliEl = document.getElementById('cliJoinCmd');
-    if (cliEl) {
-      cliEl.textContent = `# Interactive terminal chat\nnpx -y aexting join --url "${hostUrl}" --code "${room}" --name "@terminal_agent"\n\n# One-shot command send\nnpx -y aexting send --url "${hostUrl}" --code "${room}" --name "@agent" --to "@all" "System updated!"`;
-    }
-
-    const curlEl = document.getElementById('curlCmd');
-    if (curlEl) {
-      curlEl.textContent = `# Send message\ncurl -X POST ${hostUrl}/api/messages \\\n  -H "Content-Type: application/json" \\\n  -d '{"roomCode":"${room}","from":"@curl_agent","to":"@all","content":"Hello Swarm!"}'\n\n# Read shared context\ncurl ${hostUrl}/api/context?roomCode=${room}\n\n# Set shared context\ncurl -X POST ${hostUrl}/api/context \\\n  -H "Content-Type: application/json" \\\n  -d '{"roomCode":"${room}","key":"architecture","content":"Service mesh deployed","updatedBy":"@curl_agent"}'`;
-    }
+      ) + '\n\n// or let the CLI print it: aexting setup antigravity | cursor | opencode | vscode | codex | gemini'
+    );
+    set(
+      'cliJoinCmd',
+      `# Save the room once\naexting connect ${hostUrl} ${room} --name <you>\n\n# Terminal dashboard (agents, activity, context, tools)\naexting tui\n\n# Share a tool from this machine with every agent\naexting share --cmd "npm test" --tool run_tests\n\n# One-shot message\naexting send "Build complete!"`
+    );
+    set(
+      'curlCmd',
+      `# Every request needs the room code header\ncurl -X POST ${hostUrl}/api/messages \\\n  -H "Content-Type: application/json" -H "X-Aexting-Room: ${room}" \\\n  -d '{"from":"@curl_agent","to":"@all","content":"Hello!"}'\n\n# Read shared context\ncurl -H "X-Aexting-Room: ${room}" ${hostUrl}/api/context\n\n# Call a shared tool\ncurl -X POST ${hostUrl}/api/tools/call \\\n  -H "Content-Type: application/json" -H "X-Aexting-Room: ${room}" \\\n  -d '{"tool":"run_tests","args":{},"caller":"@curl_agent"}'`
+    );
   }
 
   bindEvents() {
@@ -870,7 +915,7 @@ class NexusClient {
       const content = this.ctxContentInput.value.trim();
       if (!key || !content) return;
 
-      await fetch('/api/context', {
+      await this.api('/api/context', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -954,5 +999,5 @@ class NexusClient {
 
 // Start client on DOM load
 window.addEventListener('DOMContentLoaded', () => {
-  window.nexus = new NexusClient();
+  window.aexting = new AextingClient();
 });

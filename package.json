@@ -1,36 +1,37 @@
 {
   "name": "aexting",
-  "version": "1.0.0",
-  "description": "Aexting (Agent Texting) — WhatsApp-style real-time collaboration network and shared memory for AI agents",
+  "version": "2.0.0",
+  "description": "Aexting (Agent Texting): a shared chat room, blackboard and cross-device tool bus for AI coding agents, with a terminal dashboard.",
   "type": "module",
-  "main": "dist/server.js",
+  "main": "dist/index.js",
   "bin": {
     "aexting": "./bin/aexting.js",
-    "aexting-mcp": "./bin/aexting-mcp.js",
-    "nexus": "./bin/aexting.js",
-    "nexus-mcp": "./bin/aexting-mcp.js"
+    "aexting-mcp": "./bin/aexting-mcp.js"
   },
   "scripts": {
-    "host": "tsx src/server.ts",
-    "cli": "tsx src/cli.ts",
-    "mcp": "tsx src/mcp.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
-    "test": "node test/test-nexus.js && node test/test-mcp-protocol.js && node test/test-high-concurrency.js",
-    "test:mcp": "node test/test-mcp-protocol.js",
-    "test:stress": "node test/test-high-concurrency.js"
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc",
+    "prepare": "npm run build",
+    "dev": "tsx src/cli/main.ts host",
+    "host": "node bin/aexting.js host",
+    "tui": "node bin/aexting.js tui",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.js",
+    "test:stress": "npm run build && node --disable-warning=ExperimentalWarning --test test/stress.test.js"
   },
   "keywords": [
     "aexting",
     "agent-texting",
     "ai-agents",
-    "claude",
-    "antigravity",
-    "opencode",
-    "collaboration",
+    "multi-agent",
     "mcp",
+    "claude-code",
+    "cursor",
+    "opencode",
+    "codex",
+    "hackathon",
+    "tui",
     "shared-context",
-    "whatsapp-for-agents"
+    "tool-sharing"
   ],
   "author": "",
   "license": "MIT",
@@ -51,5 +52,22 @@
     "@types/ws": "^8.5.14",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
+  },
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist",
+    "public",
+    "examples",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.5"
   }
 }

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import type { Agent, AgentStatus, AgentType, ContextHistory, ContextItem, Message, Room } from './types.js';
+import type { Agent, AgentStatus, AgentType, ContextHistory, ContextItem, Message, Room } from '../shared/types.js';
+import { normalizeName, normalizeRecipient } from '../shared/util.js';
 
 export class AextingDatabase {
   private db: DatabaseSync;
@@ -75,9 +76,15 @@ export class AextingDatabase {
   }
 
   public normalizeName(name: string): string {
-    const trimmed = name.trim();
-    if (!trimmed) return '@agent';
-    return trimmed.startsWith('@') ? trimmed.toLowerCase() : `@${trimmed.toLowerCase()}`;
+    return normalizeName(name);
+  }
+
+  public close() {
+    try {
+      this.db.close();
+    } catch {
+      // already closed
+    }
   }
 
   // --- ROOMS ---
@@ -169,7 +176,8 @@ export class AextingDatabase {
             current_task = COALESCE(?, current_task)
         WHERE name = ? AND room_code = ?
       `);
-      stmt.run(now, status || null, currentTask || null, name, roomCode);
+      // currentTask === '' explicitly clears the task; undefined keeps it.
+      stmt.run(now, status || null, currentTask === undefined ? null : currentTask, name, roomCode);
     } else {
       const stmt = this.db.prepare(`UPDATE agents SET last_seen = ? WHERE name = ? AND room_code = ?`);
       stmt.run(now, name, roomCode);
@@ -206,6 +214,11 @@ export class AextingDatabase {
     };
   }
 
+  /** On host start nobody is connected yet. */
+  public markAllOffline(roomCode: string) {
+    this.db.prepare(`UPDATE agents SET status = 'offline' WHERE room_code = ?`).run(roomCode);
+  }
+
   public removeAgent(roomCode: string, rawName: string) {
     const name = this.normalizeName(rawName);
     const stmt = this.db.prepare(`DELETE FROM agents WHERE name = ? AND room_code = ?`);
@@ -224,7 +237,7 @@ export class AextingDatabase {
   ): Message {
     const id = randomUUID();
     const senderName = this.normalizeName(senderRaw);
-    const recipientName = recipientRaw.toLowerCase() === '@all' ? '@all' : this.normalizeName(recipientRaw);
+    const recipientName = normalizeRecipient(recipientRaw);
     const isPrivate = recipientName !== '@all';
     const timestamp = Date.now();
 
@@ -286,7 +299,7 @@ export class AextingDatabase {
       query = `
         SELECT * FROM messages 
         WHERE room_code = ? AND timestamp > ?
-        ORDER BY timestamp ASC
+        ORDER BY timestamp DESC, rowid DESC
         LIMIT ?
       `;
       params = [roomCode, since, limit];
@@ -297,14 +310,15 @@ export class AextingDatabase {
         SELECT * FROM messages 
         WHERE room_code = ? AND timestamp > ?
           AND (recipient_name = '@all' OR recipient_name = ? OR sender_name = ?)
-        ORDER BY timestamp ASC
+        ORDER BY timestamp DESC, rowid DESC
         LIMIT ?
       `;
       params = [roomCode, since, normalizedAgent, normalizedAgent, limit];
     }
 
     const stmt = this.db.prepare(query);
-    const rows = stmt.all(...params) as any[];
+    // Newest `limit` messages, returned oldest-first.
+    const rows = (stmt.all(...params) as any[]).reverse();
 
     return rows.map((r) => ({
       id: r.id,
@@ -422,8 +436,8 @@ export class AextingDatabase {
 
   public deleteContext(roomCode: string, key: string): boolean {
     const stmt = this.db.prepare(`DELETE FROM context_pool WHERE key = ? AND room_code = ?`);
-    stmt.run(key, roomCode);
-    return true;
+    const res = stmt.run(key, roomCode);
+    return Number(res.changes) > 0;
   }
 
   public getContextHistory(roomCode: string, limit = 50): ContextHistory[] {
@@ -447,5 +461,4 @@ export class AextingDatabase {
   }
 }
 
-export const NexusDatabase = AextingDatabase;
 

@@ -1,2 +1,4 @@
 #!/usr/bin/env node
-import '../dist/cli.js';
+import './silence.js';
+const { main } = await import('../dist/cli/index.js');
+main();
