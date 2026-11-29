@@ -1,0 +1,29 @@
+{
+  "tools": [
+    {
+      "name": "run_tests",
+      "description": "Run the project's test suite on this machine. Optional 'filter' narrows it down.",
+      "command": "npm test -- $AEXTING_ARG_FILTER",
+      "params": { "filter": { "description": "test name pattern" } },
+      "timeoutMs": 300000
+    },
+    {
+      "name": "git_log",
+      "description": "Show the last N commits of this machine's checkout.",
+      "command": ["git", "log", "--oneline", "-n", "{{count}}"],
+      "params": { "count": { "type": "integer", "default": 10 } }
+    },
+    {
+      "name": "read_file",
+      "description": "Print a file from this machine's project (relative path).",
+      "command": ["cat", "--", "{{path}}"],
+      "params": { "path": { "required": true, "description": "relative path, e.g. src/index.ts" } }
+    }
+  ],
+  "mcpServers": {
+    "fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    }
+  }
+}

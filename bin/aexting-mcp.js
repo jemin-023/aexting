@@ -1,2 +1,3 @@
 #!/usr/bin/env node
-import '../dist/mcp.js';
+import './silence.js';
+await import('../dist/mcp/main.js');

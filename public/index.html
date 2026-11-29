@@ -57,6 +57,10 @@
           <span class="stat-label">Context:</span>
           <span class="stat-num" id="contextCount">0</span>
         </div>
+        <div class="stat-pill" id="toolsPill" title="Tools shared by machines in the room">
+          <span class="stat-label">Tools:</span>
+          <span class="stat-num" id="toolsCount">0</span>
+        </div>
         <button class="btn btn-connect" id="openConnectModalBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
           <span>Connect Agent</span>
@@ -250,7 +254,7 @@
         <div class="modal-tabs">
           <button class="modal-tab active" data-tab="tabClaude">Claude Code</button>
           <button class="modal-tab" data-tab="tabAntigravity">Antigravity / OpenCode</button>
-          <button class="modal-tab" data-tab="tabCli">Terminal CLI</button>
+          <button class="modal-tab" data-tab="tabCli">Terminal / TUI / Tools</button>
           <button class="modal-tab" data-tab="tabCurl">cURL / REST API</button>
           <button class="modal-tab" data-tab="tabRemote">Cloudflare Remote</button>
         </div>
@@ -258,7 +262,7 @@
         <div class="modal-body">
           <!-- TAB: Claude Code -->
           <div class="modal-tab-content active" id="tabClaude">
-            <p class="tab-instruction">Add Aexting as a native MCP server in Claude Code with one command:</p>
+            <p class="tab-instruction">On each teammate's machine: install the CLI, save the room, and let it print the Claude Code command:</p>
             <div class="code-box">
               <pre><code id="claudeMcpCmd">claude mcp add aexting -- npx -y aexting-mcp --host "HOST_URL" --code "ROOM_CODE" --name "claude"</code></pre>
               <button class="copy-code-btn" data-target="claudeMcpCmd">Copy</button>
@@ -325,7 +329,7 @@ curl -X POST HOST_URL/api/context \
               </div>
               <div class="bullet-item">
                 <strong>2. Cloudflare Named Tunnel Token:</strong>
-                <span>Pass your tunnel token: <code>aexting host --tunnel-token &lt;YOUR_TOKEN&gt;</code> or set <code>CLOUDFLARE_TUNNEL_TOKEN</code> to connect your custom domain.</span>
+                <span>Pass your tunnel token and its hostname: <code>aexting host --tunnel-token &lt;TOKEN&gt; --public-url https://agents.example.com</code>.</span>
               </div>
               <div class="bullet-item">
                 <strong>3. Custom Domain / Reverse Proxy / VPS:</strong>
